@@ -53,7 +53,7 @@ class TestSecurityConfig(TestBase):
         Confirms that modifying security config returns None
         """
         resp = self.configuration.modify_security_config(
-            self.security_config_data.security_config_id_1, {"protocol_mode": "TLSv1_2"},
+            self.security_config_data.security_config_id_1, "TLSv1_2",
         )
         self.assertIsNone(resp)
 
@@ -64,7 +64,7 @@ class TestSecurityConfig(TestBase):
         Verifies that an exception is raised when modifying security config with invalid param
         """
         self.assertRaises(
-            PowerStoreException,
+            ValueError,
             self.configuration.modify_security_config,
             self.security_config_data.security_config_id_1,
             self.security_config_data.invalid_protocol_mode,

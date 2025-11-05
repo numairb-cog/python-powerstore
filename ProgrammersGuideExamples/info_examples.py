@@ -4,16 +4,9 @@
 
 # pylint: disable=duplicate-code
 
-from PyPowerStore import powerstore_conn
+from ProgrammersGuideExamples.examples_common import create_conn
 
-CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
-    timeout=180.0,
-)
+CONN = create_conn()
 print(CONN)
 
 # Get volume list

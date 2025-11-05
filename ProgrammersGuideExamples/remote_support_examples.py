@@ -2,6 +2,11 @@
 
 """Remote Support operations"""
 
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(

@@ -4,17 +4,10 @@
 
 # pylint: disable=invalid-name,assignment-from-none,duplicate-code
 
-from PyPowerStore import powerstore_conn
+from ProgrammersGuideExamples.examples_common import create_conn
 
-CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
-    timeout=180.0,
-)
+CONN = create_conn()
 
-pprint ((CONN.metrics.get_performance_metrics(
+print(CONN.metrics.get_performance_metrics(
     entity="performance_metrics_by_appliance", entity_id="A1",
-                                     interval="Five_Sec")))
+    interval="Five_Sec"))

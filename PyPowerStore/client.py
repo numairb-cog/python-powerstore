@@ -14,13 +14,26 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
 VALID_CODES = [200, 201, 202, 204, 206, 207]
 ENGVIS_LIST = ["remote_support", "node", "volume_group", "remote_system"]
+
+
+class SecureString:
+    """Wrapper to prevent accidental token exposure in logs/debuggers"""
+    def __init__(self, value):
+        self._value = value
+
+    def get(self):
+        return self._value
+
+    def __repr__(self):
+        return "SecureString(***)"
+
+    def __str__(self):
+        return "***"
 
 
 class AuthenticationManager:
@@ -48,6 +61,15 @@ class AuthenticationManager:
         self.username = username
         self.password = password
         self.verify = verify
+
+        if not verify and host and not host.startswith('localhost'):
+            import warnings
+            warnings.warn(
+                "Credentials are being transmitted without SSL verification. This is highly insecure.",
+                UserWarning,
+                stacklevel=3
+            )
+
         self.application_type = application_type
         self.timeout = timeout
         self.host = host
@@ -111,8 +133,8 @@ class AuthenticationManager:
             params=constants.LOGIN_SESSION_DETAILS_QUERY,
         )
         self.set_session_timeout_and_creation_time(response)
-        self.dell_emc_token = response.headers.get("DELL-EMC-TOKEN")
-        self.cookie = response.cookies.get("auth_cookie")
+        self.dell_emc_token = SecureString(response.headers.get("DELL-EMC-TOKEN"))
+        self.cookie = SecureString(response.cookies.get("auth_cookie"))
 
     def get_token_and_cookie(self):
         """Get the DELL-EMC-TOKEN and set-cookie"""
@@ -120,8 +142,8 @@ class AuthenticationManager:
         if not self.dell_emc_token or not self.cookie or not self.is_session_alive():
             self.login()
 
-        auth_tokens.update({"DELL-EMC-TOKEN": self.dell_emc_token})
-        auth_tokens.update({"Cookie": f"auth_cookie={self.cookie}"})
+        auth_tokens.update({"DELL-EMC-TOKEN": self.dell_emc_token.get()})
+        auth_tokens.update({"Cookie": f"auth_cookie={self.cookie.get()}"})
         return auth_tokens
 
     def logout_session(self):
@@ -129,8 +151,8 @@ class AuthenticationManager:
         login_url = constants.LOGOUT_URL.format(self.host)
         logout_headers = {}
         logout_headers.update(self.headers)
-        logout_headers.update({"DELL-EMC-TOKEN": self.dell_emc_token})
-        logout_headers.update({"Cookie": f"auth_cookie={self.cookie}"})
+        logout_headers.update({"DELL-EMC-TOKEN": self.dell_emc_token.get()})
+        logout_headers.update({"Cookie": f"auth_cookie={self.cookie.get()}"})
         requests.request(
             constants.POST,
             login_url,
@@ -154,6 +176,7 @@ class Client:
         application_type,
         timeout=None,
         enable_log=False,
+        suppress_ssl_warnings=False,
     ):
         """Initializes Client Class
 
@@ -169,12 +192,19 @@ class Client:
                         before giving up
         :param enable_log: (optional) Whether to enable log or not
         :type enable_log: bool
+        :param suppress_ssl_warnings: (optional) Whether to suppress SSL warnings
+        :type suppress_ssl_warnings: bool
         :type timeout: float
         """
         self.username = username
         self.password = password
         self.verify = verify
         self.application_type = application_type
+
+        if not verify and suppress_ssl_warnings:
+            import urllib3
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
         """Setting default timeout"""
         self.timeout = timeout if timeout else constants.TIMEOUT
         self.auth_manager = AuthenticationManager(
@@ -186,6 +216,24 @@ class Client:
         )
         global LOG # Reset LOG based on param
         LOG = helpers.get_logger(__name__, enable_log=enable_log)
+
+    def _sanitize_for_logging(self, data):
+        """Remove sensitive fields from data before logging"""
+        if not isinstance(data, dict):
+            return data
+
+        sensitive_keys = {'password', 'token', 'cookie', 'secret', 'credential', 'authorization'}
+        sanitized = {}
+
+        for key, value in data.items():
+            if any(sensitive in key.lower() for sensitive in sensitive_keys):
+                sanitized[key] = "***REDACTED***"
+            elif isinstance(value, dict):
+                sanitized[key] = self._sanitize_for_logging(value)
+            else:
+                sanitized[key] = value
+
+        return sanitized
 
     def fetch_response(
         self, http_method, url, payload=None, querystring=None, myrange=None,
@@ -221,9 +269,12 @@ class Client:
         if auth_headers:
             headers.update(auth_headers)
 
+        safe_payload = self._sanitize_for_logging(payload) if payload else None
+        safe_querystring = self._sanitize_for_logging(querystring) if querystring else None
+
         LOG.debug(
             "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
-            , http_method, url, payload, querystring, myrange
+            , http_method, url, safe_payload, safe_querystring, myrange
         )
         if myrange:
             headers["Range"] = myrange

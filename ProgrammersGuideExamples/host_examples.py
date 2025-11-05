@@ -4,6 +4,11 @@
 
 # pylint: disable=duplicate-code
 
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from PyPowerStore import powerstore_conn
 
 REMOVE_INITIATORS = ["iqn.1998-01.com.vmware:lgloc187-4cfa37b6"]
