@@ -14,13 +14,20 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
 VALID_CODES = [200, 201, 202, 204, 206, 207]
 ENGVIS_LIST = ["remote_support", "node", "volume_group", "remote_system"]
+
+
+def sanitize_headers(headers):
+    """Remove sensitive authentication data from headers for logging."""
+    safe_headers = headers.copy()
+    for key in ['DELL-EMC-TOKEN', 'Cookie', 'authorization']:
+        if key in safe_headers:
+            safe_headers[key] = '***REDACTED***'
+    return safe_headers
 
 
 class AuthenticationManager:
@@ -61,6 +68,12 @@ class AuthenticationManager:
             "content-type": constants.APP_JSON,
             "Application-Type": self.application_type,
         }
+
+    def __repr__(self):
+        return f"AuthenticationManager(username='***', host={self.host})"
+
+    def __str__(self):
+        return self.__repr__()
 
     def set_host(self, host):
         """Set the host"""
@@ -175,7 +188,14 @@ class Client:
         self.password = password
         self.verify = verify
         self.application_type = application_type
-        """Setting default timeout"""
+        MIN_TIMEOUT = 1.0
+        MAX_TIMEOUT = 300.0
+
+        if timeout is not None:
+            if not isinstance(timeout, (int, float)) or timeout <= 0:
+                raise ValueError("Timeout must be positive number")
+            if timeout < MIN_TIMEOUT or timeout > MAX_TIMEOUT:
+                raise ValueError(f"Timeout must be between {MIN_TIMEOUT} and {MAX_TIMEOUT} seconds")
         self.timeout = timeout if timeout else constants.TIMEOUT
         self.auth_manager = AuthenticationManager(
             self.username,
@@ -222,8 +242,8 @@ class Client:
             headers.update(auth_headers)
 
         LOG.debug(
-            "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
-            , http_method, url, payload, querystring, myrange
+            "Request's http_method: '%s' url: '%s' headers: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
+            , http_method, url, sanitize_headers(headers), payload, querystring, myrange
         )
         if myrange:
             headers["Range"] = myrange
@@ -273,66 +293,21 @@ class Client:
         :param response: Request's response.
         :type response: requests.models.Response
         """
-        if response.status_code == 500:
-            error_msg = "PowerStore internal server error. Error details: " + str(
-                response.json(),
-            )
-        elif response.status_code == 401:
-            error_msg = "Access forbidden: Authentication required."
-        elif response.status_code == 403:
-            error_msg = "Not allowed - authorization failure. Error details: " + str(
-                response.json(),
-            )
-        elif response.status_code == 404:
-            error_msg = "Requested resource not found. Error details: " + str(
-                response.json(),
-            )
-        elif response.status_code == 405:
-            error_msg = (
-                "The HTTP method is not supported on that URL. "
-                "Error details: " + str(response.json())
-            )
-        elif response.status_code == 406:
-            error_msg = (
-                "Not acceptable - the server cannot satisfy the "
-                "Accept: header in the request. Either the format "
-                "or version requested is not supported. "
-                "Error details: " + str(response.json())
-            )
-        elif response.status_code == 415:
-            error_msg = "Invalid request Content-Type. Error details: " + str(
-                response.json(),
-            )
-        elif response.status_code == 416:
-            error_msg = (
-                "Range Not Satisfiable. The client requested a "
-                "starting offset (using the ?offset URL parameter, "
-                "or the first value in Range header) that was "
-                "larger than the number of instances in the queried "
-                "result set. Error details: " + str(response.json())
-            )
-        elif response.status_code == 422:
-            error_msg = "Request could not be completed. Error details: " + str(
-                response.json(),
-            )
-        elif response.status_code == 503:
-            error_msg = (
-                "The service is temporarily unavailable. "
-                "Error details: " + str(response.json())
-            )
-        else:
-            error_msg = str(response.json())
-        LOG.error(error_msg)
+        detailed_error = str(response.json())
+        LOG.error("HTTP %s: %s", response.status_code, detailed_error)
+
+        generic_messages = {
+            500: "Internal server error occurred",
+            401: "Authentication failed",
+            403: "Access denied",
+            404: "Resource not found",
+        }
+        user_message = generic_messages.get(response.status_code, "Request failed")
+
         raise PowerStoreException(
             PowerStoreException.HTTP_ERR,
-            "HTTP code: "
-            + str(response.status_code)
-            + ", "
-            + response.reason
-            + " ["
-            + error_msg
-            + "]",
-            str(response.status_code),
+            f"HTTP {response.status_code}: {user_message}",
+            str(response.status_code)
         )
 
     def get_total_size_from_content_range(self, content_range):

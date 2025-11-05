@@ -4,14 +4,16 @@
 
 # pylint: disable=invalid-name,duplicate-code
 
+import os
+
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
+    username=os.getenv("POWERSTORE_USERNAME"),
+    password=os.getenv("POWERSTORE_PASSWORD"),
+    server_ip=os.getenv("POWERSTORE_IP"),
+    verify=True,
+    application_type=os.getenv("POWERSTORE_APP_TYPE"),
     timeout=180.0,
 )
 print(CONN)
