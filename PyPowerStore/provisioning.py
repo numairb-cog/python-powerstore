@@ -23,6 +23,7 @@ class Provisioning:
         timeout,
         enable_log=False,
         port_no=None,
+        suppress_ssl_warnings=False,
     ):
         """Initializes Provisioning Class
 
@@ -43,12 +44,15 @@ class Provisioning:
         :type timeout: float
         :param enable_log: (optional) Whether to enable log or not
         :type enable_log: bool
+        :param suppress_ssl_warnings: (optional) Whether to suppress SSL warnings
+        :type suppress_ssl_warnings: bool
         """
         if port_no is None:
             port_no = 443
         self.server_ip = server_ip + ":" + str(port_no)
         self.client = Client(
             username, password, verify, application_type, timeout, enable_log=enable_log,
+            suppress_ssl_warnings=suppress_ssl_warnings,
         )
         global LOG # Reset LOG based on param
         LOG = helpers.get_logger(__name__, enable_log=enable_log)

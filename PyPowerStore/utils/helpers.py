@@ -223,3 +223,34 @@ def apply_operators(filter_dict, key, resource, count):
         if isinstance(resource[key], float) and float(split_list[1]) > resource[key]:
             count += 1
     return count
+
+
+def sanitize_for_logging(data):
+    """Remove sensitive information from data before logging
+
+    :param data: Data to sanitize (dict, list, or other)
+    :type data: Any
+    :return: Sanitized data
+    :rtype: Any
+    """
+    if data is None:
+        return None
+
+    sensitive_keys = [
+        'password', 'current_password', 'token', 'cookie',
+        'authorization', 'DELL-EMC-TOKEN', 'auth_cookie'
+    ]
+
+    if isinstance(data, dict):
+        sanitized = {}
+        for key, value in data.items():
+            if key.lower() in [k.lower() for k in sensitive_keys]:
+                sanitized[key] = '***REDACTED***'
+            elif isinstance(value, (dict, list)):
+                sanitized[key] = sanitize_for_logging(value)
+            else:
+                sanitized[key] = value
+        return sanitized
+    if isinstance(data, list):
+        return [sanitize_for_logging(item) for item in data]
+    return data

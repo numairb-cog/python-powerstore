@@ -29,6 +29,9 @@ class MockClient:
         application_type,
         timeout=None,
         enable_log=False,
+        suppress_ssl_warnings=False,
+        max_retries=3,
+        backoff_factor=2,
     ):
         self.username = username
         self.password = password
@@ -36,6 +39,9 @@ class MockClient:
         self.application_type = application_type
         self.timeout = timeout
         self.enable_log = enable_log
+        self.suppress_ssl_warnings = suppress_ssl_warnings
+        self.max_retries = max_retries
+        self.backoff_factor = backoff_factor
 
     def fetch_response(
         self, http_method, url, payload=None, querystring=None, myrange=None,
