@@ -4,6 +4,8 @@
 
 # pylint: disable=duplicate-code
 
+import os
+
 from PyPowerStore import powerstore_conn
 
 REMOVE_INITIATORS = ["iqn.1998-01.com.vmware:lgloc187-4cfa37b6"]
@@ -33,11 +35,11 @@ MODIFY_INITIATORS = [
 REMOVE_INITIATORS = ["iqn.1998-01.com.vmware:lgloc187-4cfa37b6"]
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
+    username=os.getenv("POWERSTORE_USERNAME"),
+    password=os.getenv("POWERSTORE_PASSWORD"),
+    server_ip=os.getenv("POWERSTORE_IP"),
+    verify=True,
+    application_type=os.getenv("POWERSTORE_APP_TYPE"),
 )
 print(CONN)
 

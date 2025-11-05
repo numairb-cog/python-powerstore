@@ -1426,29 +1426,33 @@ class Configuration:
             querystring=querystring,
         )
 
-    def modify_security_config(self, security_config_id, protocol_mode):
+    def modify_security_config(self, security_config_id, modify_parameters):
         """Modify Security configuration.
 
         :param security_config_id: id of security config
         :type security_config_id: str
-        :param protocol_mode: protocol mode of security config
-        :type protocol_mode: str
+        :param modify_parameters: parameters to modify
+        :type modify_parameters: dict
         :return: None
         :rtype: None
         """
+        if 'protocol_mode' in modify_parameters:
+            VALID_PROTOCOL_MODES = ['TLSv1_0', 'TLSv1_1', 'TLSv1_2', 'TLSv1_3']
+            protocol_mode = modify_parameters['protocol_mode']
+            if protocol_mode not in VALID_PROTOCOL_MODES:
+                raise ValueError(f"Invalid protocol_mode. Must be one of {VALID_PROTOCOL_MODES}")
+
         LOG.info(
             "Modify security config properties: '%s' with params '%s'",
-                security_config_id, protocol_mode
+                security_config_id, modify_parameters
         )
 
-        payload = {}
-        payload["protocol_mode"] = protocol_mode
         return self.config_client.request(
             constants.PATCH,
             constants.MODIFY_SECURITY_CONFIG_URL.format(
                 self.server_ip, security_config_id,
             ),
-            payload=payload,
+            payload=modify_parameters,
         )
 
     # security configuration operations end

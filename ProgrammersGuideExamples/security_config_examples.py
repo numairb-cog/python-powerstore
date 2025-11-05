@@ -4,14 +4,16 @@
 
 # pylint: disable=duplicate-code
 
+import os
+
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
+    username=os.getenv("POWERSTORE_USERNAME"),
+    password=os.getenv("POWERSTORE_PASSWORD"),
+    server_ip=os.getenv("POWERSTORE_IP"),
+    verify=True,
+    application_type=os.getenv("POWERSTORE_APP_TYPE"),
     timeout=180.0,
 )
 print(CONN)
@@ -25,6 +27,6 @@ security_config_details = CONN.config_mgmt.get_security_config_details(
 print(security_config_details)
 
 security_config_details = CONN.config_mgmt.modify_security_config(
-    security_config_id=security_config_list[0]["id"], protocol_mode="TLSv1_2",
+    security_config_list[0]["id"], {"protocol_mode": "TLSv1_2"},
 )
 print(security_config_details)

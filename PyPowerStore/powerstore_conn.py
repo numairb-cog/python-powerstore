@@ -4,6 +4,8 @@
 
 # pylint: disable=too-many-instance-attributes,too-many-arguments,too-many-positional-arguments,too-few-public-methods
 
+import warnings
+
 from PyPowerStore.configuration import Configuration
 from PyPowerStore.objects.file_dns import FileDNS
 from PyPowerStore.objects.file_interface import FileInterface
@@ -50,6 +52,14 @@ class PowerStoreConn:
         :type enable_log: bool
         :type timeout: float
         """
+        if verify is False:
+            warnings.warn(
+                "SSL verification is disabled. This is insecure and will be changed "
+                "to verify=True by default in version 2.0.0. Please explicitly set "
+                "verify=True or provide a CA bundle path.",
+                DeprecationWarning,
+                stacklevel=2
+            )
         self.provisioning = Provisioning(
             server_ip,
             username,
