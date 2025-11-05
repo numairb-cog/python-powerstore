@@ -29,6 +29,7 @@ class PowerStoreConn:
         timeout=None,
         enable_log=False,
         port_no=None,
+        suppress_ssl_warnings=False,
     ):
         """Initializes PowerStoreConn Class
 
@@ -48,6 +49,8 @@ class PowerStoreConn:
                         before giving up
         :param enable_log: (optional) Whether to enable log or not
         :type enable_log: bool
+        :param suppress_ssl_warnings: (optional) Whether to suppress SSL warnings
+        :type suppress_ssl_warnings: bool
         :type timeout: float
         """
         self.provisioning = Provisioning(
@@ -59,6 +62,7 @@ class PowerStoreConn:
             timeout,
             enable_log=enable_log,
             port_no=port_no,
+            suppress_ssl_warnings=suppress_ssl_warnings,
         )
         self.protection = ProtectionFunctions(self.provisioning, enable_log=enable_log)
         self.config_mgmt = Configuration(self.provisioning, enable_log=enable_log)
@@ -69,3 +73,12 @@ class PowerStoreConn:
         self.file_nis = FileNIS(self.provisioning, enable_log=enable_log)
         self.snmp_server = SNMPServer(self.provisioning, enable_log=enable_log)
         self.metrics= MetricsFunctions(self.provisioning, enable_log=enable_log)
+
+    def __enter__(self):
+        """Context manager entry"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit - clear credentials"""
+        if hasattr(self, 'provisioning') and hasattr(self.provisioning, 'client'):
+            self.provisioning.client.auth_manager.clear_credentials()

@@ -84,8 +84,8 @@ class TestLocalUser(TestBase):
         """
         invalid_param = {"invalid_key": "invalid_value"}
         self.assertRaisesRegex(
-            PowerStoreException,
-            "HTTP code: 400, Bad Request",
+            ValueError,
+            "modify_parameters contains invalid keys",
             self.configuration.modify_local_user,
             self.data.local_user_id1,
             invalid_param,

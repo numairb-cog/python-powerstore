@@ -5,6 +5,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments,too-many-public-methods,global-statement
 
 from PyPowerStore.utils import constants, helpers
+from PyPowerStore.utils.validation import validate_dict_keys, validate_string_parameter
 
 LOG = helpers.get_logger(__name__)
 
@@ -348,6 +349,17 @@ class Configuration:
         LOG.info("Modifying local user properties: '%s'", local_user_id)
 
         if modify_parameters:
+            allowed_keys = ['password', 'current_password', 'role_id', 'is_locked']
+            validate_dict_keys(modify_parameters, allowed_keys, 'modify_parameters')
+
+            if 'password' in modify_parameters:
+                validate_string_parameter(
+                    modify_parameters['password'], 'password', max_length=128
+                )
+            if 'current_password' in modify_parameters:
+                validate_string_parameter(
+                    modify_parameters['current_password'], 'current_password', max_length=128
+                )
             if (
                 "password" in modify_parameters.keys()
                 and "current_password" in modify_parameters.keys()

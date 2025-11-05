@@ -4,14 +4,25 @@
 
 # pylint: disable=duplicate-code
 
+import os
 from PyPowerStore import powerstore_conn
 
+# SECURITY WARNING: Never commit real credentials to version control (important-comment)
+# Use environment variables or a secure credential management system (important-comment)
+#
+# SSL Certificate Verification Options:
+# For production with valid certificates:
+#   verify=True
+# For development with self-signed certificates (NOT recommended for production):
+#   verify="/path/to/ca-bundle.crt"
+# Only for isolated test environments (NEVER in production):
+#   verify=False  # WARNING: Vulnerable to MITM attacks
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
-    application_type="<Application>",
+    username=os.getenv("POWERSTORE_USERNAME"),
+    password=os.getenv("POWERSTORE_PASSWORD"),
+    server_ip=os.getenv("POWERSTORE_SERVER_IP"),
+    verify=True,  # Always use True in production
+    application_type=os.getenv("POWERSTORE_APP_TYPE"),
     timeout=180.0,
 )
 print(CONN)

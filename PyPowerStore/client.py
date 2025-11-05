@@ -14,8 +14,6 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
@@ -142,6 +140,19 @@ class AuthenticationManager:
         self.dell_emc_token = None
         self.cookie = None
 
+    def __repr__(self):
+        """Return string representation without exposing credentials"""
+        return f"AuthenticationManager(username='***', host={self.host})"
+
+    def clear_credentials(self):
+        """Clear sensitive credentials from memory"""
+        if hasattr(self, 'password'):
+            self.password = None
+        if hasattr(self, 'dell_emc_token'):
+            self.dell_emc_token = None
+        if hasattr(self, 'cookie'):
+            self.cookie = None
+
 
 class Client:
     """Client class for PowerStore"""
@@ -154,6 +165,9 @@ class Client:
         application_type,
         timeout=None,
         enable_log=False,
+        suppress_ssl_warnings=False,
+        max_retries=3,
+        backoff_factor=2,
     ):
         """Initializes Client Class
 
@@ -169,6 +183,12 @@ class Client:
                         before giving up
         :param enable_log: (optional) Whether to enable log or not
         :type enable_log: bool
+        :param suppress_ssl_warnings: (optional) Whether to suppress SSL warnings
+        :type suppress_ssl_warnings: bool
+        :param max_retries: (optional) Maximum number of retries for failed requests
+        :type max_retries: int
+        :param backoff_factor: (optional) Backoff factor for exponential backoff
+        :type backoff_factor: int
         :type timeout: float
         """
         self.username = username
@@ -177,6 +197,8 @@ class Client:
         self.application_type = application_type
         """Setting default timeout"""
         self.timeout = timeout if timeout else constants.TIMEOUT
+        self.max_retries = max_retries
+        self.backoff_factor = backoff_factor
         self.auth_manager = AuthenticationManager(
             self.username,
             self.password,
@@ -186,6 +208,9 @@ class Client:
         )
         global LOG # Reset LOG based on param
         LOG = helpers.get_logger(__name__, enable_log=enable_log)
+        if suppress_ssl_warnings:
+            LOG.warning("SSL warnings are suppressed. This is not recommended for production.")
+            requests.packages.urllib3.disable_warnings()
 
     def fetch_response(
         self, http_method, url, payload=None, querystring=None, myrange=None,
@@ -222,8 +247,12 @@ class Client:
             headers.update(auth_headers)
 
         LOG.debug(
-            "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
-            , http_method, url, payload, querystring, myrange
+            "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'",
+            http_method,
+            url,
+            helpers.sanitize_for_logging(payload),
+            helpers.sanitize_for_logging(querystring),
+            myrange
         )
         if myrange:
             headers["Range"] = myrange
@@ -347,8 +376,18 @@ class Client:
         total_size = int(total_size)
         return total_size
 
+    def _should_retry(self, response):
+        """Determine if request should be retried
+
+        :param response: Request's response
+        :type response: requests.models.Response
+        :return: True if request should be retried
+        :rtype: bool
+        """
+        return response.status_code in [429, 503, 504]
+
     def request(self, http_method, url, payload=None, querystring=None, all_pages=None):
-        """Method which serves requests to PowerStore.
+        """Method which serves requests to PowerStore with retry logic.
 
         :param http_method: HTTP Method
         :type http_method: str
@@ -364,77 +403,109 @@ class Client:
         :return: Request's response.
         :rtype: dict or list of dict
         """
-        try:
+        last_exception = None
 
-            response = self.fetch_response(
-                http_method, url, payload=payload, querystring=querystring,
-            )
+        for attempt in range(self.max_retries + 1):
             try:
-                if self.is_valid_response(response):
-                    response_json = None
-                    if response.status_code != 204:
-                        if response.status_code == 201 and response.content == b"":
-                            pass
-                        else:
-                            response_json = response.json()
-                    # check 'all_pages' required, response received is
-                    # partial(code 206) and contains info about total size of
-                    # the collection
-                    content_range = response.headers.get("content-range")
-                    if all_pages and response.status_code == 206 and content_range:
-                        # 'content-range': '0-99/789'
-                        total_size = self.get_total_size_from_content_range(
-                            content_range,
-                        )
-                        myranges = [
-                            f"{i}-{i + constants.MAX_LIMIT}"
-                            for i in range(
-                                constants.OFFSET, total_size, constants.MAX_LIMIT,
-                            )
-                        ]
-                        for myrange in myranges:
-                            response = self.fetch_response(
-                                http_method,
-                                url,
-                                payload=payload,
-                                querystring=querystring,
-                                myrange=myrange,
-                            )
-                            if self.is_valid_response(response):
-                                response_json.extend(response.json())
-                            else:
-                                self.raise_http_exception(response)
-
-                    return response_json
-                self.raise_http_exception(response)
-                return None
-
-            except ValueError as ex:
-                # its low-level or response level error caused by
-                # response.json() and not in requests.exceptions
-                error_msg = (
-                    f"ValueError: '{ex!s}' for Method: '{http_method}' URL: '{url}'"
-                    f" PayLoad: '{payload}' QueryString: '{querystring}'"
+                response = self.fetch_response(
+                    http_method, url, payload=payload, querystring=querystring,
                 )
-                LOG.error(error_msg)
-                raise PowerStoreException(PowerStoreException.VALUE_ERROR, error_msg) from ex
-        except SSLError as exception:
-            LOG.error(str(exception))
-            raise PowerStoreException(PowerStoreException.SSL_ERROR, str(exception)) from exception
-        except ConnectionError as exception:
-            LOG.error(str(exception))
-            raise PowerStoreException(
-                PowerStoreException.CONNECTION_ERROR, str(exception),
-            ) from exception
-        except TooManyRedirects as exception:
-            LOG.error(str(exception))
-            raise PowerStoreException(
-                PowerStoreException.TOO_MANY_REDIRECTS_ERROR, str(exception),
-            ) from exception
-        except Timeout as exception:
-            LOG.error(str(exception))
-            raise PowerStoreException(PowerStoreException.TIMEOUT_ERROR, str(exception)
-                                      ) from exception
-        except OSError as exception:
-            LOG.error(str(exception))
-            raise PowerStoreException(PowerStoreException.SOCKET_ERR, str(exception)) from exception
+                try:
+                    if self.is_valid_response(response):
+                        response_json = None
+                        if response.status_code != 204:
+                            if response.status_code == 201 and response.content == b"":
+                                pass
+                            else:
+                                response_json = response.json()
+                        # check 'all_pages' required, response received is
+                        # partial(code 206) and contains info about total size of
+                        # the collection
+                        content_range = response.headers.get("content-range")
+                        if all_pages and response.status_code == 206 and content_range:
+                            # 'content-range': '0-99/789'
+                            total_size = self.get_total_size_from_content_range(
+                                content_range,
+                            )
+                            myranges = [
+                                f"{i}-{i + constants.MAX_LIMIT}"
+                                for i in range(
+                                    constants.OFFSET, total_size, constants.MAX_LIMIT,
+                                )
+                            ]
+                            for myrange in myranges:
+                                response = self.fetch_response(
+                                    http_method,
+                                    url,
+                                    payload=payload,
+                                    querystring=querystring,
+                                    myrange=myrange,
+                                )
+                                if self.is_valid_response(response):
+                                    response_json.extend(response.json())
+                                else:
+                                    self.raise_http_exception(response)
+
+                        return response_json
+
+                    if attempt < self.max_retries and self._should_retry(response):
+                        wait_time = self.backoff_factor ** attempt
+                        LOG.warning(
+                            "Request failed with status %s. "
+                            "Retrying in %ss (attempt %s/%s)",
+                            response.status_code, wait_time, attempt + 1, self.max_retries
+                        )
+                        time.sleep(wait_time)
+                        continue
+
+                    # No more retries, raise exception
+                    self.raise_http_exception(response)
+                    return None
+
+                except ValueError as ex:
+                    # its low-level or response level error caused by
+                    # response.json() and not in requests.exceptions
+                    error_msg = (
+                        f"ValueError: '{ex!s}' for Method: '{http_method}' URL: '{url}'"
+                        f" PayLoad: '{payload}' QueryString: '{querystring}'"
+                    )
+                    LOG.error(error_msg)
+                    raise PowerStoreException(PowerStoreException.VALUE_ERROR, error_msg) from ex
+
+            except (ConnectionError, Timeout) as exception:
+                last_exception = exception
+                if attempt < self.max_retries:
+                    wait_time = self.backoff_factor ** attempt
+                    LOG.warning(
+                        "Connection error: %s. Retrying in %ss "
+                        "(attempt %s/%s)", exception, wait_time, attempt + 1, self.max_retries
+                    )
+                    time.sleep(wait_time)
+                    continue
+                LOG.error(str(exception))
+                if isinstance(exception, ConnectionError):
+                    raise PowerStoreException(
+                        PowerStoreException.CONNECTION_ERROR, str(exception),
+                    ) from exception
+                raise PowerStoreException(
+                    PowerStoreException.TIMEOUT_ERROR, str(exception)
+                ) from exception
+
+            except SSLError as exception:
+                LOG.error(str(exception))
+                raise PowerStoreException(
+                    PowerStoreException.SSL_ERROR, str(exception)
+                ) from exception
+            except TooManyRedirects as exception:
+                LOG.error(str(exception))
+                raise PowerStoreException(
+                    PowerStoreException.TOO_MANY_REDIRECTS_ERROR, str(exception),
+                ) from exception
+            except OSError as exception:
+                LOG.error(str(exception))
+                raise PowerStoreException(
+                    PowerStoreException.SOCKET_ERR, str(exception)
+                ) from exception
+
+        if last_exception:
+            raise last_exception
