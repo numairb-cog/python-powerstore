@@ -2,14 +2,20 @@
 
 """Remote Support operations"""
 
+import os
+from dotenv import load_dotenv
+
 from PyPowerStore import powerstore_conn
 
+load_dotenv()
+
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<Password>",
-    server_ip="<server_ip>",
-    verify=False,
-    timeout=180.0,
+    username=os.getenv("POWERSTORE_USERNAME"),
+    password=os.getenv("POWERSTORE_PASSWORD"),
+    server_ip=os.getenv("POWERSTORE_SERVER_IP"),
+    verify=os.getenv("POWERSTORE_VERIFY_SSL", "True").lower() == "true",
+    application_type=os.getenv("POWERSTORE_APP_TYPE"),
+    timeout=float(os.getenv("POWERSTORE_TIMEOUT", "120.0"))
 )
 
 # Getting Remote Support configurations

@@ -4,6 +4,8 @@
 
 # pylint: disable=too-many-instance-attributes,too-many-arguments,too-many-positional-arguments,too-few-public-methods
 
+import warnings
+
 from PyPowerStore.configuration import Configuration
 from PyPowerStore.objects.file_dns import FileDNS
 from PyPowerStore.objects.file_interface import FileInterface
@@ -24,7 +26,7 @@ class PowerStoreConn:
         username,
         password,
         server_ip,
-        verify=False,
+        verify=True,
         application_type=None,
         timeout=None,
         enable_log=False,
@@ -50,6 +52,21 @@ class PowerStoreConn:
         :type enable_log: bool
         :type timeout: float
         """
+        if not verify:
+            warnings.warn(
+                "SSL certificate verification is disabled. This is insecure and should "
+                "only be used in development environments. Your connection is vulnerable "
+                "to man-in-the-middle attacks.",
+                UserWarning,
+                stacklevel=2
+            )
+
+        if not server_ip.startswith("https://") and verify:
+            raise ValueError(
+                "server_ip must use HTTPS protocol when SSL verification is enabled. "
+                "Basic authentication over HTTP transmits credentials in cleartext."
+            )
+
         self.provisioning = Provisioning(
             server_ip,
             username,
@@ -69,3 +86,9 @@ class PowerStoreConn:
         self.file_nis = FileNIS(self.provisioning, enable_log=enable_log)
         self.snmp_server = SNMPServer(self.provisioning, enable_log=enable_log)
         self.metrics= MetricsFunctions(self.provisioning, enable_log=enable_log)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.provisioning.client.auth_manager.logout_session()
