@@ -26,7 +26,7 @@ from PyPowerStore import powerstore_conn
 conn = powerstore_conn.PowerStoreConn('user',
                                       'password',
                                       'IP',
-                                      False)
+                                      verify=True)
 
 
 volume_create = conn.provisioning.create_volume(name='foo',
