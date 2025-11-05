@@ -14,8 +14,6 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
@@ -55,6 +53,9 @@ class AuthenticationManager:
         self.cookie = None
         self.idle_timeout = 0
         self.creation_time = None
+        self.failed_attempts = 0
+        self.last_attempt_time = None
+        self.backoff_time = 0
         self.headers = {
             "Accept": constants.APP_JSON,
             "Accept-Language": constants.EN_US,
@@ -99,20 +100,37 @@ class AuthenticationManager:
 
     def login(self):
         """Login to powerstore and set the token and cookie"""
-        login_url = constants.LOGIN_SESSION.format(self.host)
-        login_headers = dict(self.headers)
-        login_headers.update(self.get_authorization())
-        response = requests.request(
-            constants.GET,
-            login_url,
-            headers=login_headers,
-            verify=self.verify,
-            timeout=self.timeout,
-            params=constants.LOGIN_SESSION_DETAILS_QUERY,
-        )
-        self.set_session_timeout_and_creation_time(response)
-        self.dell_emc_token = response.headers.get("DELL-EMC-TOKEN")
-        self.cookie = response.cookies.get("auth_cookie")
+        if self.backoff_time > 0 and self.last_attempt_time:
+            time_since_last = time.time() - self.last_attempt_time
+            if time_since_last < self.backoff_time:
+                wait_time = self.backoff_time - time_since_last
+                raise PowerStoreException(
+                    PowerStoreException.VALUE_ERROR,
+                    f"Rate limit exceeded. Please wait {wait_time:.1f} "
+                    f"seconds."
+                )
+        try:
+            login_url = constants.LOGIN_SESSION.format(self.host)
+            login_headers = dict(self.headers)
+            login_headers.update(self.get_authorization())
+            response = requests.request(
+                constants.GET,
+                login_url,
+                headers=login_headers,
+                verify=self.verify,
+                timeout=self.timeout,
+                params=constants.LOGIN_SESSION_DETAILS_QUERY,
+            )
+            self.set_session_timeout_and_creation_time(response)
+            self.dell_emc_token = response.headers.get("DELL-EMC-TOKEN")
+            self.cookie = response.cookies.get("auth_cookie")
+            self.failed_attempts = 0
+            self.backoff_time = 0
+        except Exception:
+            self.failed_attempts += 1
+            self.backoff_time = min(2 ** self.failed_attempts, 300)
+            self.last_attempt_time = time.time()
+            raise
 
     def get_token_and_cookie(self):
         """Get the DELL-EMC-TOKEN and set-cookie"""

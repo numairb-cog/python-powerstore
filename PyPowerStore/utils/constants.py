@@ -12,7 +12,7 @@ APP_JSON = "application/json"
 EN_US = "en-US"
 
 # Default Connection Timeout in seconds
-TIMEOUT = 120.0
+TIMEOUT = 60.0
 
 # Pagination Constants
 # offset is 0 and limit is 99 for first request

@@ -24,7 +24,7 @@ class PowerStoreConn:
         username,
         password,
         server_ip,
-        verify=False,
+        verify=True,
         application_type=None,
         timeout=None,
         enable_log=False,
@@ -69,3 +69,17 @@ class PowerStoreConn:
         self.file_nis = FileNIS(self.provisioning, enable_log=enable_log)
         self.snmp_server = SNMPServer(self.provisioning, enable_log=enable_log)
         self.metrics= MetricsFunctions(self.provisioning, enable_log=enable_log)
+
+    def __enter__(self):
+        """Enter the context manager"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Exit the context manager and cleanup resources"""
+        if (hasattr(self.provisioning, 'client') and
+                hasattr(self.provisioning.client, 'auth_manager')):
+            try:
+                self.provisioning.client.auth_manager.logout_session()
+            except Exception:
+                pass
+        return False
