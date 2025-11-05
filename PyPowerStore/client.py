@@ -14,13 +14,35 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
 VALID_CODES = [200, 201, 202, 204, 206, 207]
 ENGVIS_LIST = ["remote_support", "node", "volume_group", "remote_system"]
+
+SENSITIVE_KEYS = [
+    "password", "current_password", "token", "secret", "api_key", "auth", "credential"
+]
+
+
+def sanitize_sensitive_data(data):
+    """Sanitize sensitive information from data before logging.
+
+    :param data: Data to sanitize (dict or other type)
+    :return: Sanitized copy of data with sensitive fields redacted
+    """
+    if not isinstance(data, dict):
+        return data
+
+    sanitized = {}
+    for key, value in data.items():
+        if any(sensitive_key in key.lower() for sensitive_key in SENSITIVE_KEYS):
+            sanitized[key] = "***REDACTED***"
+        elif isinstance(value, dict):
+            sanitized[key] = sanitize_sensitive_data(value)
+        else:
+            sanitized[key] = value
+    return sanitized
 
 
 class AuthenticationManager:
@@ -223,7 +245,7 @@ class Client:
 
         LOG.debug(
             "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
-            , http_method, url, payload, querystring, myrange
+            , http_method, url, sanitize_sensitive_data(payload), querystring, myrange
         )
         if myrange:
             headers["Range"] = myrange
