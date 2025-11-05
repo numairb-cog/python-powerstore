@@ -99,6 +99,15 @@ class Provisioning:
             app_type is set to other
         :param appliance_id: (optional) The appliance ID
         """
+        if not name or not isinstance(name, str):
+            raise ValueError("name must be a non-empty string")
+        if not isinstance(size, (int, float)) or size <= 0:
+            raise ValueError("size must be a positive number")
+
+        name = name.strip()
+        if description:
+            description = str(description).strip()
+
         if app_type is not None and not helpers.is_malka_or_higher():
             raise ValueError(
                 "'app_type' parameter is supported only from "

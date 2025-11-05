@@ -6,7 +6,9 @@
 
 import base64
 import json
+import logging
 import time
+from functools import wraps
 
 import requests
 from requests.exceptions import SSLError, Timeout, TooManyRedirects
@@ -14,13 +16,46 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes
 VALID_CODES = [200, 201, 202, 204, 206, 207]
 ENGVIS_LIST = ["remote_support", "node", "volume_group", "remote_system"]
+
+
+class SensitiveDataFilter(logging.Filter):
+    """Filter to redact sensitive data from log messages"""
+    SENSITIVE_KEYS = {'password', 'token', 'cookie', 'authorization', 'DELL-EMC-TOKEN'}
+
+    def filter(self, record):
+        if hasattr(record, 'msg'):
+            record.msg = self._redact_sensitive(record.msg)
+        return True
+
+    def _redact_sensitive(self, msg):
+        if isinstance(msg, dict):
+            return {k: '***REDACTED***' if k in self.SENSITIVE_KEYS else v
+                    for k, v in msg.items()}
+        return msg
+
+
+def retry_with_backoff(max_retries=3, backoff_factor=2):
+    """Decorator to retry requests with exponential backoff"""
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(max_retries):
+                try:
+                    return func(*args, **kwargs)
+                except (Timeout, TooManyRedirects):
+                    if attempt == max_retries - 1:
+                        raise
+                    wait_time = backoff_factor ** attempt
+                    LOG.warning("Request failed, retrying in %ss...", wait_time)
+                    time.sleep(wait_time)
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
 
 
 class AuthenticationManager:
@@ -102,12 +137,13 @@ class AuthenticationManager:
         login_url = constants.LOGIN_SESSION.format(self.host)
         login_headers = dict(self.headers)
         login_headers.update(self.get_authorization())
+        timeout_tuple = (constants.CONNECTION_TIMEOUT, self.timeout)
         response = requests.request(
             constants.GET,
             login_url,
             headers=login_headers,
             verify=self.verify,
-            timeout=self.timeout,
+            timeout=timeout_tuple,
             params=constants.LOGIN_SESSION_DETAILS_QUERY,
         )
         self.set_session_timeout_and_creation_time(response)
@@ -131,16 +167,24 @@ class AuthenticationManager:
         logout_headers.update(self.headers)
         logout_headers.update({"DELL-EMC-TOKEN": self.dell_emc_token})
         logout_headers.update({"Cookie": f"auth_cookie={self.cookie}"})
+        timeout_tuple = (constants.CONNECTION_TIMEOUT, self.timeout)
         requests.request(
             constants.POST,
             login_url,
             headers=logout_headers,
             verify=self.verify,
             data=None,
-            timeout=self.timeout,
+            timeout=timeout_tuple,
         )
         self.dell_emc_token = None
         self.cookie = None
+
+    def __del__(self):
+        """Securely clear tokens on object destruction"""
+        if self.dell_emc_token:
+            self.dell_emc_token = None
+        if self.cookie:
+            self.cookie = None
 
 
 class Client:
@@ -184,9 +228,15 @@ class Client:
             self.application_type,
             self.timeout,
         )
-        global LOG # Reset LOG based on param
+        global LOG
         LOG = helpers.get_logger(__name__, enable_log=enable_log)
+        LOG.addFilter(SensitiveDataFilter())
 
+        if not self.verify:
+            import urllib3
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    @retry_with_backoff(max_retries=3)
     def fetch_response(
         self, http_method, url, payload=None, querystring=None, myrange=None,
     ):
@@ -222,11 +272,15 @@ class Client:
             headers.update(auth_headers)
 
         LOG.debug(
-            "Request's http_method: '%s' url: '%s' payload: '%s' querystring: '%s' myrange: '%s'"
-            , http_method, url, payload, querystring, myrange
+            "Request's http_method: '%s' url: '%s' payload_keys: '%s' "
+            "querystring: '%s' myrange: '%s'",
+            http_method, url, list(payload.keys()) if payload else None,
+            querystring, myrange
         )
         if myrange:
             headers["Range"] = myrange
+
+        timeout_tuple = (constants.CONNECTION_TIMEOUT, self.timeout)
 
         if payload:
             response = requests.request(
@@ -235,7 +289,7 @@ class Client:
                 data=json.dumps(payload),
                 headers=headers,
                 verify=self.verify,
-                timeout=self.timeout,
+                timeout=timeout_tuple,
             )
         elif querystring:
             response = requests.request(
@@ -244,7 +298,7 @@ class Client:
                 headers=headers,
                 params=querystring,
                 verify=self.verify,
-                timeout=self.timeout,
+                timeout=timeout_tuple,
             )
         else:
             response = requests.request(
@@ -252,7 +306,7 @@ class Client:
                 url,
                 headers=headers,
                 verify=self.verify,
-                timeout=self.timeout,
+                timeout=timeout_tuple,
             )
         return response
 
