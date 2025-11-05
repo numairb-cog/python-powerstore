@@ -14,8 +14,6 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
-
 LOG = helpers.get_logger(__name__)
 
 # Codes

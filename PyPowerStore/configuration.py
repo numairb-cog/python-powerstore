@@ -5,6 +5,7 @@
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments,too-many-public-methods,global-statement
 
 from PyPowerStore.utils import constants, helpers
+from PyPowerStore.utils.exception import PowerStoreException
 
 LOG = helpers.get_logger(__name__)
 
@@ -1436,13 +1437,33 @@ class Configuration:
         :return: None
         :rtype: None
         """
+        valid_protocol_modes = ['TLSv1_0', 'TLSv1_1', 'TLSv1_2', 'TLSv1_3']
+
+        if isinstance(protocol_mode, dict):
+            protocol_mode_value = protocol_mode.get("protocol_mode")
+            if protocol_mode_value is None:
+                raise PowerStoreException(
+                    PowerStoreException.VALUE_ERROR,
+                    f"Invalid protocol_mode: {protocol_mode}. "
+                    f"Must be one of: {', '.join(valid_protocol_modes)}"
+                )
+        else:
+            protocol_mode_value = protocol_mode
+
+        if protocol_mode_value not in valid_protocol_modes:
+            raise PowerStoreException(
+                PowerStoreException.VALUE_ERROR,
+                f"Invalid protocol_mode: {protocol_mode}. "
+                f"Must be one of: {', '.join(valid_protocol_modes)}"
+            )
+
         LOG.info(
             "Modify security config properties: '%s' with params '%s'",
                 security_config_id, protocol_mode
         )
 
         payload = {}
-        payload["protocol_mode"] = protocol_mode
+        payload["protocol_mode"] = protocol_mode_value
         return self.config_client.request(
             constants.PATCH,
             constants.MODIFY_SECURITY_CONFIG_URL.format(
