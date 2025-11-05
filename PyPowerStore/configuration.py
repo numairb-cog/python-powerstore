@@ -8,6 +8,8 @@ from PyPowerStore.utils import constants, helpers
 
 LOG = helpers.get_logger(__name__)
 
+ALLOWED_PROTOCOL_MODES = ['TLSv1_2', 'TLSv1_3']
+
 
 class Configuration:
     """Configuration related functionality for PowerStore."""
@@ -1426,23 +1428,39 @@ class Configuration:
             querystring=querystring,
         )
 
-    def modify_security_config(self, security_config_id, protocol_mode):
+    def modify_security_config(self, security_config_id, protocol_mode=None):
         """Modify Security configuration.
 
         :param security_config_id: id of security config
         :type security_config_id: str
-        :param protocol_mode: protocol mode of security config
-        :type protocol_mode: str
+        :param protocol_mode: protocol mode of security config (string or dict)
+        :type protocol_mode: str or dict
         :return: None
         :rtype: None
         """
+        if isinstance(protocol_mode, dict):
+            protocol_mode_value = protocol_mode.get("protocol_mode")
+        else:
+            protocol_mode_value = protocol_mode
+
+        if protocol_mode_value and protocol_mode_value not in ALLOWED_PROTOCOL_MODES:
+            from PyPowerStore.utils.exception import PowerStoreException
+            raise PowerStoreException(
+                PowerStoreException.VALUE_ERROR,
+                f"Invalid protocol_mode '{protocol_mode_value}'. "
+                f"Allowed values: {ALLOWED_PROTOCOL_MODES}"
+            )
+
         LOG.info(
             "Modify security config properties: '%s' with params '%s'",
                 security_config_id, protocol_mode
         )
 
         payload = {}
-        payload["protocol_mode"] = protocol_mode
+        if isinstance(protocol_mode, dict):
+            payload.update(protocol_mode)
+        else:
+            payload["protocol_mode"] = protocol_mode
         return self.config_client.request(
             constants.PATCH,
             constants.MODIFY_SECURITY_CONFIG_URL.format(

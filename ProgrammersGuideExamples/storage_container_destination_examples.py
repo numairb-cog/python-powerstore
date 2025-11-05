@@ -2,14 +2,14 @@
 
 """Storage container destination operations"""
 
+import os
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
+    username=os.getenv('POWERSTORE_USERNAME'),
+    password=os.getenv('POWERSTORE_PASSWORD'),
     server_ip="<server_ip>",
-    verify=False,
-    timeout=180.0,
+    verify=True,
 )
 print(CONN)
 

@@ -2,14 +2,14 @@
 
 """Remote Support operations"""
 
+import os
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
+    username=os.getenv('POWERSTORE_USERNAME'),
     password="<Password>",
     server_ip="<server_ip>",
-    verify=False,
-    timeout=180.0,
+    verify=True,
 )
 
 # Getting Remote Support configurations

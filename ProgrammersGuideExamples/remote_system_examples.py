@@ -4,15 +4,15 @@
 
 # pylint: disable=invalid-name,duplicate-code
 
+import os
 from PyPowerStore import powerstore_conn
 
 CONN = powerstore_conn.PowerStoreConn(
-    username="<username>",
-    password="<password>",
-    server_ip="<IP>",
-    verify=False,
+    username=os.getenv('POWERSTORE_USERNAME'),
+    password=os.getenv('POWERSTORE_PASSWORD'),
+    server_ip=os.getenv('POWERSTORE_SERVER_IP'),
+    verify=True,
     application_type="<Application>",
-    timeout=180.0,
 )
 
 rs_list = CONN.protection.get_remote_systems()
