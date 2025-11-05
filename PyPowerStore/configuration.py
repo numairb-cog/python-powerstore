@@ -1431,11 +1431,18 @@ class Configuration:
 
         :param security_config_id: id of security config
         :type security_config_id: str
-        :param protocol_mode: protocol mode of security config
+        :param protocol_mode: protocol mode of security config (TLSv1_2, TLSv1_3)
         :type protocol_mode: str
         :return: None
         :rtype: None
         """
+        VALID_PROTOCOL_MODES = ['TLSv1_2', 'TLSv1_3']
+        if protocol_mode not in VALID_PROTOCOL_MODES:
+            raise ValueError(
+                f"Invalid protocol_mode '{protocol_mode}'. "
+                f"Must be one of: {', '.join(VALID_PROTOCOL_MODES)}"
+            )
+
         LOG.info(
             "Modify security config properties: '%s' with params '%s'",
                 security_config_id, protocol_mode

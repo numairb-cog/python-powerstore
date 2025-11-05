@@ -24,7 +24,7 @@ class PowerStoreConn:
         username,
         password,
         server_ip,
-        verify=False,
+        verify=True,
         application_type=None,
         timeout=None,
         enable_log=False,
@@ -40,7 +40,7 @@ class PowerStoreConn:
         :type server_ip: str
         :param port_no: The port number
         :type port_no: int
-        :param verify: (optional) Whether the SSL cert will be verified
+        :param verify: (optional) Whether the SSL cert will be verified (default: True)
         :type verify: bool
         :param application_type: (optional) Application Type
         :type application_type: str
@@ -50,6 +50,13 @@ class PowerStoreConn:
         :type enable_log: bool
         :type timeout: float
         """
+        if not verify:
+            import warnings
+            warnings.warn(
+                "SSL certificate verification is disabled. This is insecure and should only be used in testing environments.",
+                UserWarning,
+                stacklevel=2
+            )
         self.provisioning = Provisioning(
             server_ip,
             username,
