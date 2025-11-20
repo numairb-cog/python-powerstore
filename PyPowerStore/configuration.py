@@ -319,6 +319,18 @@ class Configuration:
         :return: user id if success else raise exception
         :rtype: None
         """
+        if not create_params or not isinstance(create_params, dict):
+            raise ValueError("create_params must be a non-empty dictionary")
+
+        if 'name' not in create_params:
+            raise ValueError("create_params must contain 'name' field")
+
+        if 'password' not in create_params:
+            raise ValueError("create_params must contain 'password' field")
+
+        if 'role_id' not in create_params:
+            raise ValueError("create_params must contain 'role_id' field")
+
         LOG.info("creating local user name: '%s'", create_params['name'])
 
         payload = {}
@@ -364,7 +376,7 @@ class Configuration:
                 )
                 del modify_parameters["password"]
                 del modify_parameters["current_password"]
-                LOG.info("Modifying passwords: '%s'", payload)
+                LOG.info("Password modification request sent for user: '%s'", local_user_id)
 
             for key, value in modify_parameters.items():
                 if value is not None:
@@ -1436,6 +1448,17 @@ class Configuration:
         :return: None
         :rtype: None
         """
+        valid_protocol_modes = ["TLSv1_0", "TLSv1_1", "TLSv1_2", "TLSv1_3"]
+
+        if not protocol_mode:
+            raise ValueError("protocol_mode is required")
+
+        if protocol_mode not in valid_protocol_modes:
+            raise ValueError(
+                f"Invalid protocol_mode: '{protocol_mode}'. "
+                f"Must be one of: {', '.join(valid_protocol_modes)}"
+            )
+
         LOG.info(
             "Modify security config properties: '%s' with params '%s'",
                 security_config_id, protocol_mode

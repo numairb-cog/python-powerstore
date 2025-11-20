@@ -14,7 +14,6 @@ from requests.exceptions import SSLError, Timeout, TooManyRedirects
 from PyPowerStore.utils import constants, helpers
 from PyPowerStore.utils.exception import PowerStoreException
 
-requests.packages.urllib3.disable_warnings()
 
 LOG = helpers.get_logger(__name__)
 
@@ -45,14 +44,14 @@ class AuthenticationManager:
         :param host: (optional) IP of the Endpoint
         :type host: str
         """
-        self.username = username
-        self.password = password
+        self._username = username
+        self._password = password
         self.verify = verify
         self.application_type = application_type
         self.timeout = timeout
         self.host = host
-        self.dell_emc_token = None
-        self.cookie = None
+        self._dell_emc_token = None
+        self._cookie = None
         self.idle_timeout = 0
         self.creation_time = None
         self.headers = {
@@ -61,6 +60,43 @@ class AuthenticationManager:
             "content-type": constants.APP_JSON,
             "Application-Type": self.application_type,
         }
+
+    @property
+    def username(self):
+        """Get username"""
+        return self._username
+
+    @property
+    def password(self):
+        """Get password"""
+        return self._password
+
+    @property
+    def dell_emc_token(self):
+        """Get dell_emc_token"""
+        return self._dell_emc_token
+
+    @dell_emc_token.setter
+    def dell_emc_token(self, value):
+        """Set dell_emc_token"""
+        self._dell_emc_token = value
+
+    @property
+    def cookie(self):
+        """Get cookie"""
+        return self._cookie
+
+    @cookie.setter
+    def cookie(self, value):
+        """Set cookie"""
+        self._cookie = value
+
+    def __repr__(self):
+        """Prevent credential exposure in string representation"""
+        return (
+            f"AuthenticationManager(username='***', host='{self.host}', "
+            f"verify={self.verify})"
+        )
 
     def set_host(self, host):
         """Set the host"""
@@ -89,13 +125,23 @@ class AuthenticationManager:
 
     def is_session_alive(self):
         """Check if the session is alive or not"""
-        if (
-            self.creation_time
-            and self.idle_timeout
-            and ((time.time() - self.creation_time) < self.idle_timeout)
-        ):
-            return True
-        return False
+        if not self.creation_time or not self.idle_timeout:
+            return False
+
+        if self.idle_timeout <= 0:
+            return False
+
+        current_time = time.time()
+
+        if current_time < self.creation_time:
+            return False
+
+        elapsed_time = current_time - self.creation_time
+
+        if elapsed_time < 0:
+            return False
+
+        return elapsed_time < self.idle_timeout
 
     def login(self):
         """Login to powerstore and set the token and cookie"""
@@ -141,6 +187,7 @@ class AuthenticationManager:
         )
         self.dell_emc_token = None
         self.cookie = None
+        self.creation_time = None
 
 
 class Client:
@@ -171,21 +218,28 @@ class Client:
         :type enable_log: bool
         :type timeout: float
         """
-        self.username = username
-        self.password = password
+        self._username = username
+        self._password = password
         self.verify = verify
         self.application_type = application_type
         """Setting default timeout"""
         self.timeout = timeout if timeout else constants.TIMEOUT
         self.auth_manager = AuthenticationManager(
-            self.username,
-            self.password,
+            self._username,
+            self._password,
             self.verify,
             self.application_type,
             self.timeout,
         )
         global LOG # Reset LOG based on param
         LOG = helpers.get_logger(__name__, enable_log=enable_log)
+
+    def __repr__(self):
+        """Prevent credential exposure in string representation"""
+        return (
+            f"Client(username='***', verify={self.verify}, "
+            f"application_type='{self.application_type}')"
+        )
 
     def fetch_response(
         self, http_method, url, payload=None, querystring=None, myrange=None,

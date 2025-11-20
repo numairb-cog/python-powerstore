@@ -6,6 +6,12 @@
 
 from PyPowerStore import powerstore_conn
 
+# WARNING: DO NOT COMMIT REAL CREDENTIALS TO VERSION CONTROL
+# This file contains placeholder credentials for demonstration purposes only.
+# Replace the placeholder values below with your actual credentials when running
+# this example, but NEVER commit files containing real credentials to git.
+# Consider using environment variables or a secure credential manager instead.
+
 CONN = powerstore_conn.PowerStoreConn(
     username="<username>",
     password="<password>",
